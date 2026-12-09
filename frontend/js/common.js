@@ -38,6 +38,7 @@ window.MF = {
     let me = null;
     try { me = await this.get("/api/me"); } catch (_) { me = null; }
     if (!me || !me.user) { location.href = "/login"; return; }
+    this.currentUser = me.user;
     const banner = document.getElementById("session-banner");
     if (banner) banner.textContent = me.user.username + " · " + me.user.role + (title ? " · " + title : "");
     if (me.user.role !== "dispatcher") {
@@ -47,6 +48,7 @@ window.MF = {
       });
     }
     this.renderChainHint();
+    return me.user;
   },
   renderChainHint() {
     const box = document.getElementById("triage-hint");
@@ -79,7 +81,13 @@ window.MF = {
       body: JSON.stringify(body || {})
     });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || data.reason || ("HTTP " + r.status));
+    if (!r.ok) {
+      const err = new Error(data.error || data.reason || ("HTTP " + r.status));
+      err.status = r.status;
+      err.code = data.code || "";
+      err.data = data;
+      throw err;
+    }
     return data;
   },
   async api(method, url, body) {
@@ -104,6 +112,57 @@ window.MF = {
     bar.classList.remove("hidden");
     bar.classList.toggle("err", !!err);
     bar.textContent = String(msg && msg.message ? msg.message : msg);
+  },
+  esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  },
+  // ------------------------------------------------------------------
+  // 门槛灯共享渲染：同一 rpt_no 只允许一个现行灯态，门槛徽与可盖徽互斥。
+  // state: locked | ready | stamped | conflict | missing
+  // ------------------------------------------------------------------
+  gateUI: {
+    badge(state, text) {
+      const map = {
+        locked: { cls: "gate-badge lock", light: "lock", label: "门槛锁" },
+        ready: { cls: "gate-badge go", light: "proceed", label: "可推进 · 可盖章" },
+        stamped: { cls: "gate-badge done", light: "done", label: "已盖章 · 可推进回看" },
+        conflict: { cls: "gate-badge conflict", light: "red", label: "对账冲突" },
+        missing: { cls: "gate-badge lock", light: "lock", label: "对抗册缺失" }
+      };
+      const m = map[state] || map.missing;
+      const label = text || m.label;
+      return '<span class="' + m.cls + '" data-light="' + m.light + '" data-state="' + MF.esc(state) + '">' +
+        '<span class="gb-dot"></span>' + MF.esc(label) + "</span>";
+    },
+    scoreBar(score, threshold, state) {
+      const s = Number(score) || 0;
+      const t = Number(threshold) || 60;
+      const pct = Math.max(0, Math.min(100, Math.round((100 * s) / Math.max(t, 1e-9))));
+      const cls = state === "locked" ? "bar-lock" : state === "conflict" ? "bar-conflict" : "bar-go";
+      return '<span class="score-bar ' + cls + '" data-score="' + s + '" data-threshold="' + t + '" title="对抗分 ' + s + ' / 门槛 ' + t + '">' +
+        '<i style="width:' + pct + '%"></i><em class="bar-mark" style="left:100%"></em>' +
+        '<b class="bar-need">门槛 ' + t + "</b></span>";
+    },
+    // 行内盖章键：仅 ready 态出现可用的“盖章”键；locked 态不渲染可盖键。
+    stampKey(rpt, state, extraCls) {
+      if (state === "ready") {
+        return '<button type="button" class="btn-stamp-inline ' + (extraCls || "") +
+          '" data-gate-stamp="' + MF.esc(rpt) + '" data-stamp-enabled="1">盖章</button>';
+      }
+      if (state === "stamped") {
+        return '<button type="button" class="btn-stamp-inline is-done" disabled data-gate-stamp="' +
+          MF.esc(rpt) + '" data-stamp-enabled="0">已盖章</button>';
+      }
+      return '<button type="button" class="btn-stamp-inline is-locked" disabled data-gate-stamp="' +
+        MF.esc(rpt) + '" data-stamp-enabled="0">门槛锁·不可盖</button>';
+    },
+    refusalBox(ev) {
+      if (!ev || ev.state !== "locked") return "";
+      return '<div class="gate-refusal" data-refusal-for="' + MF.esc(ev.rpt_no) + '">' +
+        '<span class="refusal-tag">盖章拒因</span><span>' + MF.esc(ev.lock_reason || ev.reason || "未过门槛，盖章整笔打回") + "</span></div>";
+    }
   }
 };
 MF.wireChrome();

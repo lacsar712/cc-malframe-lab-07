@@ -17,6 +17,40 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+    <section class="card stamp-workbench" id="stamp-workbench-card" data-surface="stamp-workbench">
+      <div class="card-head">
+        <h2>盖章详情工作台 · 门槛锁 / 盖章拒因</h2>
+        <div class="row">
+          <label>对抗册键<input id="stamp-rpt-key" name="stamp_rpt_key" placeholder="RPT-WEAK" style="min-width:150px" /></label>
+          <button type="button" id="btn-workbench-load">读取门闩</button>
+        </div>
+      </div>
+      <div class="wb-state">
+        <div id="wb-badges"></div>
+        <div id="wb-scorebar"></div>
+        <div id="wb-refusal" class="gate-refusal" hidden></div>
+        <pre id="wb-summary" class="adjudication-summary mono">加载裁定摘要…</pre>
+        <div id="wb-stamp-rows" class="wb-stamp-rows"></div>
+        <form id="stamp-form" class="grid-form" data-write-only>
+          <label>签发人<input name="signer" id="stamp-signer" placeholder="默认当前值班员" /></label>
+          <label>封印码（留空自动生成）<input name="seal" id="stamp-seal" placeholder="留空自动" /></label>
+          <label>签发单号（留空自动）<input name="rel_no" id="stamp-relno" placeholder="留空自动" /></label>
+          <label style="grid-column:1/-1">备注<input name="note" id="stamp-note" placeholder="盖章备注（可选）" /></label>
+          <button type="submit" id="btn-stamp" class="btn-stamp" data-write-only>执行盖章（串行落账）</button>
+        </form>
+        <div class="row" style="margin-top:6px">
+          <button type="button" id="btn-replay">半包重放对照</button>
+          <span id="replay-result" class="muted">重放后裁定摘要须与整包一致，对不上算没做完。</span>
+        </div>
+        <pre id="replay-out" class="mono" style="max-height:260px;overflow:auto"></pre>
+        <div id="close-check-line" class="close-check-line muted"></div>
+        <details><summary class="muted" style="cursor:pointer">工作台原始裁定 JSON</summary><pre id="wb-json" class="mono" style="max-height:320px;overflow:auto"></pre></details>
+      </div>
+    </section>
+    <section class="card reconcile-panel" id="reconcile-card" data-surface="reconcile">
+      <div class="card-head"><h2>账实对账（对抗主行 ↔ 盖章边 ↔ 样本回看边）</h2><button type="button" id="btn-reconcile-refresh">刷新对账</button></div>
+      <div id="reconcile-box"><p class="muted">加载对账…</p></div>
+    </section>
     <section class="card">
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
@@ -24,13 +58,13 @@
     <section class="card">
       <h2>本工序写入</h2>
       <form id="action-form" class="grid-form" data-write-only>
-        <label>签发单号<input name="rel_no" type="text" required /></label>
-        <label>报告单号<input name="rpt_no" type="text" required /></label>
+        <label>签发单号<input name="rel_no" type="text" required placeholder="如 REL-..." /></label>
+        <label>报告单号<input name="rpt_no" type="text" required placeholder="如 RPT-WEAK" /></label>
         <label>签发人<input name="signer" type="text" required /></label>
-        <label>封印码<input name="seal" type="text" required /></label>
-        <label>status<input name="status" type="text" required /></label>
+        <label>封印码<input name="seal" type="text" required value="未签" /></label>
+        <label>status<input name="status" type="text" required value="草稿" /></label>
         <label>note<input name="note" type="text"  /></label>
-        <button type="submit" data-write-only>提交写入</button>
+        <button type="submit" data-write-only>登记签发边（草稿）</button>
       </form>
     </section>
     <section class="card">

@@ -113,6 +113,13 @@ CREATE TABLE IF NOT EXISTS audit_log(
 );
 """
 
+# 正式盖章每对抗册至多一笔：双岗抢盖的数据库级串行护栏。
+# 仅约束正式态行；门槛下影子行/草稿行仍可存在，供对账列示。
+OFFICIAL_RPT_INDEX = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_release_official_rpt "
+    "ON release_sign(rpt_no) WHERE status IN ('已签发','已封','正式')"
+)
+
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
@@ -120,8 +127,12 @@ def now_iso() -> str:
 
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA busy_timeout=5000")
+    except sqlite3.Error:
+        pass
     return conn
 
 
@@ -129,6 +140,12 @@ def ensure_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
         conn.commit()
+        try:
+            conn.execute(OFFICIAL_RPT_INDEX)
+            conn.commit()
+        except sqlite3.Error:
+            # 历史库若已存在重复正式行，索引无法建立；对账层会把重复计为冲突并拒盖。
+            conn.rollback()
 
 
 def audit(table: str, row_id: int, action: str, detail: str, actor: str) -> None:

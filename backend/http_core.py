@@ -14,6 +14,7 @@ from seed import seed_data
 from session_util import COOKIE, current_user, require_login, require_write
 from services.policy import policy_bundle
 from services import GATE_MOD
+from services import stamp_gate
 
 FRONTEND = Path(os.environ.get("LAB_FRONTEND") or str(Path(__file__).resolve().parents[1] / "frontend"))
 
@@ -22,6 +23,7 @@ def boot() -> None:
     ensure_users()
     ensure_db()
     seed_data()
+    stamp_gate.ensure_official_index()
 
 
 def json_bytes(data, status: int = 200):
@@ -46,6 +48,17 @@ def static_bytes(rel: str):
     elif fp.suffix == ".js":
         ctype = "application/javascript; charset=utf-8"
     return 200, fp.read_bytes(), ctype
+
+
+def _auth_or_401(req):
+    try:
+        return require_login(req), None
+    except PermissionError:
+        return None, json_bytes({"error": "未登录"}, 401) + (None, None, None)
+
+
+def _gate_error_response(exc: stamp_gate.StampGateError):
+    return json_bytes(exc.to_payload(), exc.http_status) + (None, None, None)
 
 
 def handle(method: str, path: str, body: dict | None, cookies: dict, headers: dict, path_params: dict | None = None):
@@ -128,6 +141,78 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
         payload = body or {}
         return json_bytes(gate.run_probe(str(payload.get("hex") or ""), str(payload.get("expect") or ""))) + (None, None, None)
 
+    # ------------------------------------------------------------------
+    # 门槛门闩 API：对抗分数列表 / 盖章详情工作台 / 样本回看卡片 /
+    # 串行盖章 / 半包重放对照 / 账实对账 / 收工自检。
+    # 同名多路径别名，便于三面与外部核对按任一语义键访问同一事实源。
+    # ------------------------------------------------------------------
+    if method == "GET" and path in ("/api/gate/books", "/api/gate/score-list", "/api/gate/scores"):
+        _u, denied = _auth_or_401(req)
+        if denied:
+            return denied
+        return json_bytes(stamp_gate.score_board()) + (None, None, None)
+
+    if method == "GET" and path in (
+        "/api/gate/workbench",
+        "/api/gate/stamp-workbench",
+        "/api/gate/stamp-detail",
+        "/api/gate/adjudicate",
+    ):
+        _u, denied = _auth_or_401(req)
+        if denied:
+            return denied
+        rpt_no = req.query.get("rpt_no") or req.query.get("rpt") or ""
+        if not rpt_no:
+            return json_bytes(
+                {"error": "rpt_no不能为空", "code": stamp_gate.CODE_BAD_REQUEST}, 400
+            ) + (None, None, None)
+        return json_bytes(stamp_gate.adjudicate(rpt_no)) + (None, None, None)
+
+    if method == "GET" and path in (
+        "/api/gate/sample-review",
+        "/api/gate/sample-cards",
+        "/api/gate/review",
+    ):
+        _u, denied = _auth_or_401(req)
+        if denied:
+            return denied
+        rpt_no = req.query.get("rpt_no") or req.query.get("rpt") or ""
+        return json_bytes(stamp_gate.sample_cards(rpt_no or None)) + (None, None, None)
+
+    if method == "GET" and path == "/api/gate/reconcile":
+        _u, denied = _auth_or_401(req)
+        if denied:
+            return denied
+        return json_bytes(stamp_gate.reconcile_all()) + (None, None, None)
+
+    if method == "GET" and path == "/api/gate/close-check":
+        _u, denied = _auth_or_401(req)
+        if denied:
+            return denied
+        rpt_no = req.query.get("rpt_no") or req.query.get("rpt") or ""
+        return json_bytes(stamp_gate.close_check(rpt_no or None)) + (None, None, None)
+
+    if method == "POST" and path in ("/api/gate/stamp", "/api/gate/seal", "/api/releases/stamp"):
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        try:
+            out = stamp_gate.perform_stamp(body or {}, u["username"])
+        except stamp_gate.StampGateError as exc:
+            return _gate_error_response(exc)
+        return json_bytes(out) + (None, None, None)
+
+    if method == "POST" and path in ("/api/gate/replay", "/api/gate/half-compare"):
+        _u, denied = _auth_or_401(req)
+        if denied:
+            return denied
+        try:
+            out = stamp_gate.replay_compare(body or {})
+        except stamp_gate.StampGateError as exc:
+            return _gate_error_response(exc)
+        return json_bytes(out) + (None, None, None)
+
     if path.startswith("/api/codec/") and method == "POST":
         try:
             require_login(req)
@@ -187,6 +272,8 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
             svc = import_module(f"services.{modname}")
             try:
                 item = svc.create_item(body or {}, u["username"])
+            except stamp_gate.StampGateError as e:
+                return _gate_error_response(e)
             except ValueError as e:
                 return json_bytes({"error": str(e)}, 400) + (None, None, None)
             return json_bytes({"item": item}) + (None, None, None)
@@ -203,6 +290,8 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
             svc = import_module(f"services.{modname}")
             try:
                 item = svc.update_status(item_id, str((body or {}).get("status") or ""), u["username"])
+            except stamp_gate.StampGateError as e:
+                return _gate_error_response(e)
             except ValueError as e:
                 return json_bytes({"error": str(e)}, 400) + (None, None, None)
             return json_bytes({"item": item}) + (None, None, None)

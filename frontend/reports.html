@@ -17,6 +17,18 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+    <section class="card gate-board" id="report-gate-card" data-surface="score-list">
+      <div class="card-head">
+        <h2>对抗分数列表 · 门槛灯</h2>
+        <div class="row">
+          <span id="gate-policy" class="muted">加载门槛状态…</span>
+          <button type="button" id="btn-gate-refresh">刷新门槛灯</button>
+        </div>
+      </div>
+      <div id="gate-score-list" class="gate-list"><p class="muted">加载门槛状态…</p></div>
+      <p class="gate-legend">灯态互斥：<span class="gate-badge lock"><span class="gb-dot"></span>门槛锁</span>
+        与 <span class="gate-badge go"><span class="gb-dot"></span>可推进 · 可盖章</span> 不会在同一对抗册并写；门槛下不渲染可用盖章键。</p>
+    </section>
     <section class="card">
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>

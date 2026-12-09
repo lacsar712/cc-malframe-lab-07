@@ -1,6 +1,8 @@
 :root {
   --bg: #0f172a; --ink: #e2e8f0; --slate: #1e293b; --teal: #14b8a6; --teal-d: #0d9488;
   --card: #1e293b; --line: #334155; --danger: #f87171; --muted: #94a3b8;
+  --lock-bg: #7f1d1d; --lock-ink: #fecaca; --go-bg: #064e3b; --go-ink: #6ee7b7;
+  --warn-bg: #92400e; --warn-ink: #fde68a;
 }
 * { box-sizing: border-box; }
 body.mf-shell { margin: 0; padding-bottom: 76px; font-family: "Segoe UI", "PingFang SC", sans-serif;
@@ -19,7 +21,7 @@ body.mf-shell { margin: 0; padding-bottom: 76px; font-family: "Segoe UI", "PingF
 .muted { color: var(--muted); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 14px 0;
   box-shadow: 0 2px 12px rgba(0,0,0,.25); }
-.card-head { display: flex; justify-content: space-between; align-items: center; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
 input, button, select, textarea { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
@@ -44,3 +46,109 @@ th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; f
   .mf-main { padding: 14px 10px 20px; }
   .mf-bottom { justify-content: flex-start; overflow-x: auto; }
 }
+
+/* ==========================================================================
+   门槛门闩 · 三面同灯（对抗分数列表 / 盖章详情工作台 / 样本回看卡片）
+   灯态严格互斥：同一 rpt_no 只渲染一个 [data-light] 现行徽。
+   ========================================================================== */
+.gate-board, .stamp-workbench, .review-board { border-width: 2px; }
+.gate-board[data-surface="score-list"] { border-color: #0d9488; }
+.stamp-workbench[data-surface="stamp-workbench"] { border-color: #0d9488; }
+.review-board[data-surface="sample-review"] { border-color: #0d9488; }
+.gate-legend { font-size: .82rem; margin: 10px 0 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.gate-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.gate-row { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: rgba(15, 23, 42, .55);
+  display: flex; flex-direction: column; gap: 8px; }
+.gate-row[data-state="locked"] { border-color: #b91c1c; background: rgba(127, 29, 29, .18); }
+.gate-row[data-state="ready"] { border-color: #047857; background: rgba(6, 78, 59, .22); }
+.gate-row[data-state="stamped"] { border-color: #047857; background: rgba(6, 78, 59, .16); }
+.gate-row[data-state="conflict"] { border-color: #b45309; background: rgba(146, 64, 14, .2); }
+.gate-row-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.gate-key { font-weight: 800; font-size: 1.02rem; color: #ccfbf1; letter-spacing: .03em; min-width: 96px; }
+.gate-score { font-size: .88rem; color: var(--ink); white-space: nowrap; }
+.gate-score b { font-size: 1.05rem; }
+.gate-row[data-state="locked"] .gate-score b { color: var(--danger); }
+.gate-row[data-state="ready"] .gate-score b,
+.gate-row[data-state="stamped"] .gate-score b { color: #6ee7b7; }
+
+/* 分数条：相对门槛 60 归一化；门槛刻线固定在 100% 处（条宽=score/threshold） */
+.score-bar { position: relative; display: inline-block; width: 180px; height: 12px; border-radius: 999px;
+  background: #0f172a; border: 1px solid var(--line); overflow: visible; vertical-align: middle; }
+.score-bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0d9488, #2dd4bf);
+  transition: width .25s ease; }
+.score-bar.bar-lock > i { background: linear-gradient(90deg, #991b1b, #f87171); }
+.score-bar.bar-conflict > i { background: linear-gradient(90deg, #b45309, #fbbf24); }
+.score-bar .bar-mark { position: absolute; top: -3px; bottom: -3px; left: 100%; width: 2px; background: #f8fafc; opacity: .85; }
+.score-bar .bar-need { position: absolute; right: 0; top: 16px; font-size: .72rem; color: var(--muted); font-style: normal;
+  transform: translateX(50%); white-space: nowrap; }
+.score-bar-lg { width: 100%; max-width: 520px; height: 18px; margin: 14px 0 26px; }
+.score-bar-lg .bar-need { top: 22px; font-size: .78rem; }
+
+/* 互斥灯徽：门槛锁 / 可推进 / 已盖章 / 冲突，绝不同键并写 */
+.gate-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px;
+  font-size: .84rem; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
+.gate-badge .gb-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+.gate-badge.lock { background: var(--lock-bg); color: var(--lock-ink); border-color: #ef4444; }
+.gate-badge.go { background: var(--go-bg); color: var(--go-ink); border-color: #10b981; }
+.gate-badge.done { background: #064e3b; color: #a7f3d0; border-color: #34d399; }
+.gate-badge.conflict { background: var(--warn-bg); color: var(--warn-ink); border-color: #f59e0b; }
+
+.gate-reason, .gate-refusal { display: flex; gap: 8px; align-items: flex-start; font-size: .86rem; line-height: 1.5;
+  background: rgba(127, 29, 29, .35); border: 1px solid #ef4444; color: #fecaca; border-radius: 10px; padding: 8px 12px; }
+.refusal-tag { flex: none; font-weight: 800; background: #b91c1c; color: #fff; border-radius: 6px; padding: 1px 8px; font-size: .78rem; }
+.gate-edges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: .82rem; color: var(--muted); }
+.edge-tag { display: inline-block; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); background: #0f172a; }
+.edge-tag.official { border-color: #10b981; color: #6ee7b7; }
+.edge-tag.shadow { border-color: #ef4444; color: #fca5a5; background: rgba(127,29,29,.35); }
+.edge-tag.draft { color: var(--muted); }
+.gate-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn-link { display: inline-block; padding: 7px 12px; border-radius: 8px; background: #0f766e; color: #ecfeff;
+  text-decoration: none; font-size: .85rem; font-weight: 600; border: 1px solid var(--teal); }
+.btn-link:hover { background: var(--teal-d); }
+.btn-stamp-inline { padding: 6px 14px; border-radius: 8px; font-size: .85rem; font-weight: 700; cursor: pointer;
+  background: var(--teal-d); color: #ecfeff; border: 1px solid var(--teal); }
+.btn-stamp-inline:hover:not(:disabled) { background: var(--teal); }
+.btn-stamp-inline.is-done { background: #064e3b; border-color: #10b981; color: #6ee7b7; cursor: not-allowed; }
+.btn-stamp-inline.is-locked { background: #450a0a; border-color: #b91c1c; color: #fca5a5; cursor: not-allowed; }
+.btn-stamp { width: 100%; grid-column: 1 / -1; padding: 12px; font-size: 1rem; font-weight: 800;
+  background: linear-gradient(90deg, #0d9488, #14b8a6); color: #042f2e; border: none; border-radius: 10px; cursor: pointer; }
+.btn-stamp:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+
+/* 盖章详情工作台 */
+.wb-state { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 4px; }
+.adjudication-summary { background: #0b1220; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  color: #a7f3d0; margin: 10px 0; }
+.wb-stamp-rows { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.wb-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: .84rem;
+  border: 1px dashed var(--line); border-radius: 8px; padding: 7px 10px; background: rgba(15,23,42,.5); }
+.replay-ok { color: #6ee7b7; font-weight: 700; }
+.replay-bad { color: #fca5a5; font-weight: 700; }
+.close-check-line { font-size: .88rem; margin-top: 8px; }
+.close-check-line .cc-ok { color: #6ee7b7; font-weight: 700; }
+.close-check-line .cc-bad { color: #fca5a5; font-weight: 700; }
+
+/* 样本回看卡片网格 */
+.review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+.review-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: rgba(15, 23, 42, .55);
+  display: flex; flex-direction: column; gap: 8px; }
+.review-card[data-light="lock"] { border-color: #b91c1c; background: rgba(127, 29, 29, .16); }
+.review-card[data-light="red"] { border-color: #b45309; background: rgba(146, 64, 14, .18); }
+.review-card[data-light="proceed"] { border-color: #047857; background: rgba(6, 78, 59, .18); }
+.review-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.review-tag { font-weight: 800; color: #ccfbf1; font-size: .95rem; }
+.review-indicator { font-size: .85rem; line-height: 1.55; color: var(--ink); }
+.review-card[data-light="lock"] .review-indicator { color: #fecaca; }
+.review-card[data-light="proceed"] .review-indicator { color: #a7f3d0; }
+.review-meta { font-size: .8rem; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+.review-edge { font-size: .78rem; color: var(--muted); font-family: ui-monospace, Consolas, monospace;
+  border-top: 1px dashed var(--line); padding-top: 6px; word-break: break-all; }
+.review-shadow-list { font-size: .78rem; color: #fca5a5; }
+
+/* 对账面板 */
+.reconcile-panel { margin-top: 12px; }
+.reconcile-kv { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.kv-pill { border-radius: 999px; padding: 3px 12px; font-size: .82rem; border: 1px solid var(--line); background: #0f172a; }
+.kv-pill.good { border-color: #10b981; color: #6ee7b7; }
+.kv-pill.bad { border-color: #ef4444; color: #fca5a5; }
+.kv-pill.warn { border-color: #f59e0b; color: #fde68a; }

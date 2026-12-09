@@ -17,6 +17,17 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+    <section class="card review-board" id="sample-review-card" data-surface="sample-review">
+      <div class="card-head">
+        <h2>样本回看卡片 · 回看指示（门槛下不亮假绿）</h2>
+        <div class="row">
+          <label>对账册过滤<input id="review-rpt-filter" placeholder="留空=全部，如 RPT-WEAK" style="min-width:170px" /></label>
+          <button type="button" id="btn-review-refresh">刷新回看</button>
+        </div>
+      </div>
+      <p id="review-policy" class="muted">加载回看指示…</p>
+      <div id="sample-review-list" class="review-grid"><p class="muted">加载样本回看卡片…</p></div>
+    </section>
     <section class="card">
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>

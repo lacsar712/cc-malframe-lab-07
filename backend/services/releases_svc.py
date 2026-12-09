@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """畸形字节流对抗编解码台 · 放行签发。"""
 from __future__ import annotations
+import sqlite3
 from typing import Any
 from db import audit, connect, now_iso
 from services.policy import validate_status
+from services import stamp_gate
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
@@ -20,6 +22,10 @@ def get_item(item_id: int) -> dict[str, Any] | None:
 
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     data = dict(payload or {})
+    # 盖章意图（正式状态或真实封印码）一律走门槛门闩：
+    # 分数未过门槛整笔打回；双岗抢盖串行化，正式盖章每册至多一笔。
+    if stamp_gate.is_stamp_payload(data):
+        return stamp_gate.guard_legacy_create(data, actor)
     data.setdefault("status", "草稿")
     data.setdefault("note", "")
     for key in ['rel_no', 'rpt_no', 'signer', 'seal']:
@@ -58,12 +64,23 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
-    with connect() as conn:
-        conn.execute(
-            "UPDATE release_sign SET status=?, updated_at=? WHERE id=?",
-            (status, now_iso(), item_id),
-        )
-        conn.commit()
+    # 推进到正式盖章态同样受门槛锁与每册一笔串行护栏约束。
+    stamp_gate.guard_status_transition(old, status, actor)
+    try:
+        with connect() as conn:
+            conn.execute(
+                "UPDATE release_sign SET status=?, updated_at=? WHERE id=?",
+                (status, now_iso(), item_id),
+            )
+            conn.commit()
+    except sqlite3.IntegrityError as exc:
+        ev = stamp_gate.evaluate(str(old.get("rpt_no") or ""))
+        existing = ev["official_stamps"][0] if ev["official_stamps"] else None
+        raise stamp_gate.StampGateError(
+            stamp_gate.CODE_RACE,
+            f"双岗争用：该对抗册正式盖章已被另一岗落账（{exc}），本笔状态推进打回",
+            http_status=409, gate=ev, item=existing,
+        ) from exc
     audit("release_sign", item_id, "status", str(old.get("status")) + " -> " + status, actor)
     item = get_item(item_id)
     if not item:

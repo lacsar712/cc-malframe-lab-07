@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 from db import connect
 from services.codec_core import probe_chain
+from services import stamp_gate
 
 
 def snapshot(ref: str = "") -> dict[str, Any]:
@@ -31,8 +32,9 @@ def snapshot(ref: str = "") -> dict[str, Any]:
         "ref": ref,
         "pages": out,
         "rules": rules_bundle(),
+        "gate": stamp_gate.score_board(),
         "readiness": {
-            "summary_zh": "编解码链齐套概览",
+            "summary_zh": "编解码链齐套概览（齐套不等于可盖章，放行以门槛灯为准）",
             "checks": checks,
         },
     }
@@ -55,6 +57,12 @@ def triage() -> dict[str, Any]:
     for e in all_rule_entries():
         if e.get("status") in {"草稿", "试解", "失败"}:
             items.append({"kind": "规则提示", "ref": e["slug"], "text": e["hint"]})
+    # 门槛门闩：未过门槛的对抗册与盖章争用冲突必须进阻断队列，三面同亮。
+    for b in stamp_gate.score_board()["books"]:
+        if b["state"] == "locked":
+            items.append({"kind": "门槛锁", "ref": b["rpt_no"], "text": b["lock_reason"]})
+        elif b["state"] == "conflict":
+            items.append({"kind": "盖章争用", "ref": b["rpt_no"], "text": b["reason"]})
     return {"count": len(items), "items": items}
 
 
@@ -66,6 +74,7 @@ def board() -> dict[str, Any]:
         "triage": t,
         "chain": "样本入库 → 魔数帧解析 → 压缩解压 → 归档展开 → 校验核验 → 对抗报告 → 放行签发",
         "rules": rules_bundle(),
+        "gate": stamp_gate.score_board(),
     }
 
 
